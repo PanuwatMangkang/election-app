@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Election DApp</title>
+  <style>
+    /* ── Reset default browser styles ── */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ── Main page background and font ── */
+    body { font-family: Arial, sans-serif; background: #1a1a2e; color: #eee; padding: 20px; }
+
+    /* ── Page title at the top ── */
+    h1 { text-align: center; color: #e94560; margin-bottom: 10px; }
+
+    /* ── Top bar showing current account and election state ── */
+    #status-bar { text-align: center; background: #16213e; padding: 10px; border-radius: 8px; margin-bottom: 20px; }
+
+    /* ── Shows the connected wallet address ── */
+    #current-account { font-size: 12px; color: #aaa; }
+
+    /* ── Badge showing election state (Created/Ongoing/Ended etc) ── */
+    #election-state { font-size: 18px; font-weight: bold; color: #0f3460; background: #e94560; display: inline-block; padding: 4px 12px; border-radius: 20px; }
+
+    /* ── Each section card (Admin/Candidate/Voter panels) ── */
+    .panel { background: #16213e; border-radius: 10px; padding: 20px; margin-bottom: 20px; }
+
+    /* ── Panel title styling ── */
+    .panel h2 { color: #e94560; margin-bottom: 15px; border-bottom: 1px solid #e94560; padding-bottom: 8px; }
+
+    /* ── All buttons default style ── */
+    button { background: #e94560; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; margin: 5px; font-size: 14px; }
+
+    /* ── Button hover effect ── */
+    button:hover { background: #c73652; }
+
+    /* ── Disabled button style (greyed out) ── */
+    button:disabled { background: #555; cursor: not-allowed; }
+
+    /* ── Input field style (used for duration input) ── */
+    input { padding: 8px; border-radius: 6px; border: none; margin: 5px; width: 200px; }
+
+    /* ── Each candidate card in the candidates list ── */
+    .candidate-card { background: #0f3460; padding: 10px; border-radius: 8px; margin: 5px 0; display: flex; justify-content: space-between; align-items: center; }
+
+    /* ── Vote buttons inside candidate cards ── */
+    .candidate-card button { padding: 6px 14px; font-size: 12px; }
+
+    /* ── Popup message box (success=green, error=red) ── */
+    #message-box { position: fixed; top: 20px; right: 20px; padding: 15px 20px; border-radius: 8px; font-weight: bold; display: none; z-index: 999; max-width: 350px; }
+
+    /* ── Green success message ── */
+    .msg-success { background: #2ecc71; color: white; }
+
+    /* ── Red error message ── */
+    .msg-error { background: #e74c3c; color: white; }
+
+    /* ── Results list styling ── */
+    #results-list { list-style: none; }
+    #results-list li { background: #0f3460; padding: 10px; border-radius: 8px; margin: 5px 0; }
+
+    /* ── Role badge showing Admin/Candidate/Voter ── */
+    #role-badge { font-size: 14px; margin-top: 5px; }
+  </style>
+</head>
+<body>
+
+  <!-- ── Page title ── -->
+  <h1>🗳️ Election DApp</h1>
+  <div style="text-align:center; margin-bottom:15px">
+  <button id="btn-connect" onclick="connectWallet()">🦊 Connect MetaMask</button>
+</div>
+
+  <!-- ── Status bar: shows connected wallet address, role, and election state ── -->
+  <div id="status-bar">
+    <!-- Shows shortened wallet address e.g. 0xf39F...2266 -->
+    <div id="current-account">Not connected</div>
+    <!-- Shows role: Admin / Candidate / Voter -->
+    <div id="role-badge">Role: Unknown</div>
+    <br/>
+    <!-- Shows election state: NotCreated / Created / Ongoing / Ended / Cancelled -->
+    <span>Election Status: </span>
+    <span id="election-state">Loading...</span>
+  </div>
+
+  <!-- ── Popup notification box (success or error messages) ── -->
+  <!-- Appears top-right corner, auto-hides after 3 seconds -->
+  <div id="message-box"></div>
+
+  <!-- ══════════════════════════════════════════════════
+       ADMIN PANEL
+       Only visible when connected account is Admin
+       ══════════════════════════════════════════════════ -->
+  <div class="panel" id="admin-panel" style="display:none">
+    <h2>⚙️ Admin Panel</h2>
+
+    <!-- Create a new election (only works when state is NotCreated/Ended/Cancelled) -->
+    <button id="btn-create">Create Election</button>
+
+    <!-- Cancel election (only works if no votes cast yet) -->
+    <button id="btn-cancel">Cancel Election</button>
+
+    <br/><br/>
+
+    <!-- Input for election duration in minutes -->
+    <label>Duration (minutes): </label>
+    <input type="number" id="duration-input" value="30" min="1" style="width:80px"/>
+
+    <!-- Start election (needs at least 1 candidate) -->
+    <button id="btn-start">Start Election</button>
+
+    <!-- End election manually -->
+    <button id="btn-end">End Election</button>
+
+    <br/><br/>
+
+    <!-- Reset all election data back to NotCreated (for testing) -->
+    <button id="btn-reset" style="background:#888">🔄 Reset Election</button>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════
+       CANDIDATE PANEL
+       Only visible when connected account is NOT Admin
+       Shows apply/cancel buttons based on election state
+       ══════════════════════════════════════════════════ -->
+  <div class="panel" id="candidate-panel" style="display:none">
+    <h2>🙋 Candidate Panel</h2>
+
+    <!-- Apply as candidate (only works before election starts) -->
+    <button id="btn-apply">Apply as Candidate</button>
+
+    <!-- Cancel candidacy (only works before election starts) -->
+    <button id="btn-cancel-candidacy">Cancel Candidacy</button>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════
+       VOTER PANEL
+       Only visible during Ongoing election
+       Not visible to Admin
+       ══════════════════════════════════════════════════ -->
+  <div class="panel" id="voter-panel" style="display:none">
+    <h2>🗳️ Vote Panel</h2>
+    <p style="margin-bottom:10px; color:#aaa">Click a candidate to vote:</p>
+
+    <!-- Vote buttons are generated dynamically by app.js -->
+    <!-- One button per candidate will appear here -->
+    <div id="vote-buttons"></div>
+    <!-- Manual vote input for testing non-candidate voting -->
+    <br/>
+    <input type="text" id="manual-vote-address" placeholder="Enter address to vote for"/>
+    <button onclick="voteManual()">Vote for Address</button>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════
+       RESULTS PANEL
+       Only visible after election Ends
+       Shows each candidate and their vote count
+       ══════════════════════════════════════════════════ -->
+  <div class="panel" id="results-panel" style="display:none">
+    <h2>📊 Election Results</h2>
+
+    <!-- Results list populated dynamically by app.js -->
+    <ul id="results-list"></ul>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════
+       CANDIDATES LIST
+       Always visible
+       Shows all current candidates and their addresses
+       ══════════════════════════════════════════════════ -->
+  <div class="panel">
+    <h2>👥 Current Candidates</h2>
+
+    <!-- Candidate list populated dynamically by app.js -->
+    <div id="candidates-list">No candidates yet</div>
+  </div>
+
+  <!-- ── Load ethers.js library from CDN (needed to talk to blockchain) ── -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/5.7.2/ethers.umd.min.js"></script>
+
+  <!-- ── Load our main app logic ── -->
+  <script src="app.js"></script>
+
+</body>
+</html>
